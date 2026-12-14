@@ -761,8 +761,20 @@ const setTh=t=>{document.documentElement.dataset.th=t;try{localStorage.setItem('
 let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!Array.isArray(S.tasks))S=sample();
-function fix(){S.projects=S.projects||[];S.logs=S.logs||[];S.reviews=S.reviews||{};S.cats=S.cats||[];S.cfg={...JSON.parse(JSON.stringify(DEF_CFG)),...(S.cfg||{})};S.cfg.goal={...DEF_CFG.goal,...S.cfg.goal};S.ob=S.ob||{cap:false,add:false,timer:false,hide:false};
- S.tasks.forEach(t=>{t.est=+t.est||0;t.spent=+t.spent||0;t.pid=t.pid||'';t.r=t.r||'none';t.p=t.p||'中';t.m=t.m||''})}
+function fix(){
+ const okId=x=>typeof x==='string'&&/^[a-z0-9]{1,16}$/.test(x),okD=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)?x:'',str=x=>typeof x==='string'?x:(x==null?'':String(x)),num=x=>Math.max(0,+x||0);
+ const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ S.cats=(Array.isArray(S.cats)?S.cats:[]).map(str).filter(Boolean);
+ S.projects=(Array.isArray(S.projects)?S.projects:[]).filter(obj).map(p=>({id:okId(p.id)?p.id:uid(),name:str(p.name)||'案件',fee:num(p.fee),st:['doing','unbilled','billed','paid'].includes(p.st)?p.st:'doing',billed:okD(p.billed),payDue:okD(p.payDue),paid:okD(p.paid)}));
+ const pids=new Set(S.projects.map(p=>p.id));
+ S.tasks=(Array.isArray(S.tasks)?S.tasks:[]).filter(obj).map(t=>({id:okId(t.id)?t.id:uid(),t:str(t.t)||'無題',due:okD(t.due),p:['高','中','低'].includes(t.p)?t.p:'中',c:str(t.c),done:!!t.done,m:str(t.m),r:['none','day','week','month'].includes(t.r)?t.r:'none',est:num(t.est),spent:num(t.spent),pid:pids.has(t.pid)?t.pid:''}));
+ const tids=new Set(S.tasks.map(t=>t.id));
+ S.logs=(Array.isArray(S.logs)?S.logs:[]).filter(obj).map(l=>({tid:tids.has(l.tid)?l.tid:'',pid:pids.has(l.pid)?l.pid:'',d:okD(l.d),m:+l.m||0})).filter(l=>l.d);
+ S.reviews=obj(S.reviews)?S.reviews:{};
+ const c=obj(S.cfg)?S.cfg:{};S.cfg={cap:[0,1,2,3,4,5,6].map(i=>Math.min(1440,num(Array.isArray(c.cap)?c.cap[i]:DEF_CFG.cap[i]))),goal:{min:num(c.goal?.min??DEF_CFG.goal.min),mid:num(c.goal?.mid??DEF_CFG.goal.mid),max:num(c.goal?.max??DEF_CFG.goal.max)},adj:c.adj===undefined?true:!!c.adj};
+ const o=obj(S.ob)?S.ob:{};S.ob={cap:!!o.cap,add:!!o.add,timer:!!o.timer,hide:!!o.hide};
+ S.plan=okD(S.plan);S.run=obj(S.run)&&tids.has(S.run.id)&&+S.run.start>0?{id:S.run.id,start:+S.run.start}:null;S.sample=!!S.sample;
+}
 fix();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
@@ -1251,7 +1263,7 @@ $('rst').addEventListener('click',()=>{const old=S;S=sample();save();render();to
 function dl(name,txt,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 const stamp=()=>ymd(today()).replace(/-/g,'');
 function exportJSON(){dl(`yarukoto-${stamp()}.json`,JSON.stringify(S,null,1),'application/json');toast('まるごと書き出しました')}
-function exportCSV(){const q2=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function exportCSV(){const q2=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  const L=[['やること','期限','分類','案件','見積もり分','かかった分','完了','優先','くり返し','メモ']].concat(S.tasks.map(t=>[t.t,t.due,t.c,pj(t.pid)?.name||'',t.est||'',t.spent||'',t.done?'完了':'',t.p,{none:'',day:'毎日',week:'毎週',month:'毎月'}[t.r]||'',t.m]));
  dl(`yarukoto-${stamp()}.csv`,'﻿'+L.map(r=>r.map(q2).join(',')).join('\r\n'),'text/csv');toast('表で書き出しました')}
 $('exj').addEventListener('click',exportJSON);$('exc').addEventListener('click',exportCSV);
